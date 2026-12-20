@@ -119,10 +119,10 @@ export class Library {
     return json({ error: 'not found' }, 404);
   }
   async ensureSeeded() {
-    if (await this.storage.get('seeded:v2')) return;
-    await this.storage.put('seeded:v2', true);
-    // 예전 기본 클립(예능 짤·패러디 포함)은 지우고 새 명장면 세트로 교체
-    const old = await this.storage.list({ prefix: 'clip:seed' });
+    if (await this.storage.get('seeded:v3')) return;
+    await this.storage.put('seeded:v3', true);
+    // 기존 클립은 전부 지우고 2인 이상 대화 장면 세트로 싹 교체
+    const old = await this.storage.list({ prefix: 'clip:' });
     for (const k of old.keys()) await this.storage.delete(k);
     let n = 0;
     for (const sd of SEEDS) {
@@ -244,12 +244,14 @@ export class Room {
     v.myAnswer = g.answers[forPid] || null;
     if (['show', 'vote', 'result'].includes(g.phase)) {
       const act = g.settings.mode === 'act';
-      v.entries = g.order.map((pid, i) => ({
+      if (act) v.entries = (g.teams || []).map((t, i) => ({ idx: i, cast: t.cast, lines: null, mine: Object.values(t.cast).includes(forPid), author: null }));
+      else v.entries = g.order.map((pid, i) => ({
         idx: i, lines: act ? null : g.answers[pid],
         mine: pid === forPid,
         author: (act || g.phase === 'result') ? pid : null
       }));
     }
+    v.teams = g.teams || null; v.roles = g.roles || null;
     v.voted = Object.keys(g.votes);
     v.myVote = g.votes[forPid] ?? null;
     return v;
@@ -366,7 +368,7 @@ export class Room {
       }
       case 'perfStart': { // 연기 시작: 방장이나 지금 차례인 사람
         if (g.phase !== 'show' || g.settings.mode !== 'act') return;
-        if (!isHost && g.order[g.showIdx] !== pid) return;
+        if (!isHost && !Object.values(g.teams?.[g.showIdx]?.cast || {}).includes(pid)) return;
         this.broadcast({ t: 'play', idx: g.showIdx, countdown: 3 });
         return;
       }
@@ -379,7 +381,8 @@ export class Room {
         if (g.phase !== 'vote') return;
         const idx = +m.idx;
         if (!(idx >= 0 && idx < g.order.length)) return;
-        if (g.order[idx] === pid && g.order.length > 1) return; // 자기 답 투표 금지
+        if (g.settings.mode === 'act') { if (g.order.length > 1 && Object.values(g.teams[idx].cast).includes(pid)) return; }
+        else if (g.order[idx] === pid && g.order.length > 1) return; // 자기 답 투표 금지
         g.votes[pid] = idx;
         this.push();
         this.checkAdvance();
@@ -435,6 +438,15 @@ export class Room {
       g.current = { type: 'scene', ...SCENES[i] };
     }
     g.answers = {}; g.votes = {}; g.order = []; g.showIdx = -1; g.lastResult = null; g.watched = {};
+    g.teams = null; g.roles = null;
+    if (g.settings.mode === 'act') {
+      const cur = g.current;
+      const names = cur.type === 'scene' ? cur.script.map(l => l.who) : (cur.blanks || []).filter(b => b.text).map(b => b.speaker || '');
+      let roles = [...new Set(names.filter(Boolean))];
+      if (!roles.length) roles = ['배우'];
+      g.roles = roles.slice(0, 4);
+      g.teams = makeTeams(this.online(), g.roles);
+    }
     if (g.current.type === 'clip') {
       // 원본 먼저 한 번 감상 (불러오는 시간 포함)
       g.phase = 'watch';
@@ -454,7 +466,8 @@ export class Room {
   toPerform() {
     const g = this.g;
     this.state.storage.deleteAlarm();
-    g.order = shuffle(this.online());
+    if (!g.teams || !g.teams.length) g.teams = makeTeams(this.online(), g.roles || ['배우']);
+    g.order = g.teams.map((_, i) => i);
     g.answers = {};
     g.phase = 'show'; g.showIdx = 0;
     this.push();
@@ -508,6 +521,16 @@ export class Room {
     const total = Object.keys(g.votes).length;
     const gains = {};
     const max = Math.max(...counts);
+    if (g.settings.mode === 'act') {
+      g.order.forEach((ti, i) => {
+        let pts = counts[i] * 100;
+        if (counts[i] > 0 && counts[i] === max && counts.filter(c => c === max).length === 1) pts += 50;
+        if (total >= 2 && counts[i] === total) pts += 100;
+        for (const pid of new Set(Object.values(g.teams[ti].cast))) { gains[pid] = (gains[pid] || 0) + pts; if (g.players[pid]) g.players[pid].score += pts; }
+      });
+      g.lastResult = { gains, votes: counts, voters: { ...g.votes } };
+      g.phase = 'result'; this.push(); return;
+    }
     g.order.forEach((pid, i) => {
       let pts = counts[i] * 100;
       if (counts[i] > 0 && counts[i] === max && counts.filter(c => c === max).length === 1) pts += 50; // 단독 1위 보너스
@@ -519,6 +542,22 @@ export class Room {
     g.phase = 'result';
     this.push();
   }
+}
+
+// 배역별로 팀 짜기: 역할 수만큼 묶고, 모자라면 다른 사람이 한 번 더 (혼자면 1인 다역)
+function makeTeams(pids, roles) {
+  const ps = shuffle(pids); const R = roles.length; const teams = [];
+  if (!ps.length) return teams;
+  const nTeams = Math.max(1, Math.ceil(ps.length / R));
+  for (let t = 0; t < nTeams; t++) {
+    const group = ps.slice(t * R, t * R + R);
+    const others = ps.filter(p => !group.includes(p));
+    let k = 0;
+    while (group.length < R) group.push(others.length ? others[k++ % others.length] : group[group.length % Math.max(1, group.length)]);
+    const cast = {}; roles.forEach((r, i) => { cast[r] = group[i]; });
+    teams.push({ cast });
+  }
+  return teams;
 }
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }

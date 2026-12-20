@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>더빙방 — 우리끼리 더빙 파티</title>
+<title>떠방 — 우리끼리 더빙 파티</title>
 <meta name="theme-color" content="#0e0b16">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
 <style>
@@ -117,7 +117,7 @@ table.bl input,table.bl select{padding:6px 8px;font-size:13px}
 .loadmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000c;padding:10px 16px;border-radius:12px;font-weight:700;z-index:4}
 .nextline{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#000b;color:var(--gold);font-weight:800;padding:4px 12px;border-radius:99px;font-size:14px;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .countdown{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;font-weight:900;color:#fff;text-shadow:0 0 30px var(--hot);background:#0006;z-index:5}
-.script .ln.now{border:1px solid var(--gold)}
+.script .ln.now{border:1px solid var(--gold);background:#ffc83d1a}
 </style>
 </head>
 <body>
@@ -126,6 +126,11 @@ table.bl input,table.bl select{padding:6px 8px;font-size:13px}
 
 <script>
 'use strict';
+const LOGOS = ["<svg viewBox=\"0 0 120 120\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ff3d6e\"/><stop offset=\"1\" stop-color=\"#ff7a45\"/></linearGradient></defs> <rect x=\"6\" y=\"6\" width=\"108\" height=\"108\" rx=\"28\" fill=\"url(#g1)\"/> <path d=\"M40 32 L88 60 L40 88 Z\" fill=\"#fff\" opacity=\".22\"/> <rect x=\"49\" y=\"30\" width=\"22\" height=\"38\" rx=\"11\" fill=\"#fff\"/> <path d=\"M40 58 a20 20 0 0 0 40 0\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\"/> <line x1=\"60\" y1=\"78\" x2=\"60\" y2=\"90\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\"/> <line x1=\"48\" y1=\"91\" x2=\"72\" y2=\"91\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\"/></svg>", "<svg viewBox=\"0 0 120 120\"><rect x=\"6\" y=\"6\" width=\"108\" height=\"108\" rx=\"28\" fill=\"#1d1630\"/> <g transform=\"rotate(-12 60 40)\"><rect x=\"18\" y=\"28\" width=\"84\" height=\"16\" rx=\"3\" fill=\"#fff\"/> <path d=\"M26 28 l10 16 M44 28 l10 16 M62 28 l10 16 M80 28 l10 16\" stroke=\"#111\" stroke-width=\"6\"/></g> <rect x=\"18\" y=\"48\" width=\"84\" height=\"56\" rx=\"6\" fill=\"#ffc83d\"/> <rect x=\"52\" y=\"56\" width=\"16\" height=\"28\" rx=\"8\" fill=\"#1d1630\"/> <path d=\"M44 76 a16 16 0 0 0 32 0\" fill=\"none\" stroke=\"#1d1630\" stroke-width=\"5\" stroke-linecap=\"round\"/> <line x1=\"60\" y1=\"92\" x2=\"60\" y2=\"98\" stroke=\"#1d1630\" stroke-width=\"5\" stroke-linecap=\"round\"/></svg>", "<svg viewBox=\"0 0 120 120\"><defs><linearGradient id=\"g3\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#4cc9f0\"/><stop offset=\"1\" stop-color=\"#7b2cbf\"/></linearGradient></defs> <path d=\"M18 16 h84 a12 12 0 0 1 12 12 v52 a12 12 0 0 1 -12 12 h-46 l-20 18 v-18 h-18 a12 12 0 0 1 -12 -12 v-52 a12 12 0 0 1 12 -12z\" fill=\"url(#g3)\"/> <g fill=\"#ffffff55\"><rect x=\"14\" y=\"24\" width=\"6\" height=\"8\" rx=\"2\"/><rect x=\"14\" y=\"40\" width=\"6\" height=\"8\" rx=\"2\"/><rect x=\"14\" y=\"56\" width=\"6\" height=\"8\" rx=\"2\"/><rect x=\"14\" y=\"72\" width=\"6\" height=\"8\" rx=\"2\"/> <rect x=\"100\" y=\"24\" width=\"6\" height=\"8\" rx=\"2\"/><rect x=\"100\" y=\"40\" width=\"6\" height=\"8\" rx=\"2\"/><rect x=\"100\" y=\"56\" width=\"6\" height=\"8\" rx=\"2\"/><rect x=\"100\" y=\"72\" width=\"6\" height=\"8\" rx=\"2\"/></g> <rect x=\"51\" y=\"28\" width=\"18\" height=\"32\" rx=\"9\" fill=\"#fff\"/> <path d=\"M42 52 a18 18 0 0 0 36 0\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5\" stroke-linecap=\"round\"/> <line x1=\"60\" y1=\"70\" x2=\"60\" y2=\"78\" stroke=\"#fff\" stroke-width=\"5\" stroke-linecap=\"round\"/></svg>", "<svg viewBox=\"0 0 120 120\"><rect x=\"6\" y=\"6\" width=\"108\" height=\"108\" rx=\"28\" fill=\"#ff3d6e\"/> <line x1=\"44\" y1=\"14\" x2=\"56\" y2=\"28\" stroke=\"#fff\" stroke-width=\"5\" stroke-linecap=\"round\"/><line x1=\"76\" y1=\"14\" x2=\"64\" y2=\"28\" stroke=\"#fff\" stroke-width=\"5\" stroke-linecap=\"round\"/> <rect x=\"16\" y=\"28\" width=\"88\" height=\"66\" rx=\"14\" fill=\"#0e0b16\"/> <rect x=\"24\" y=\"36\" width=\"72\" height=\"50\" rx=\"9\" fill=\"#2b2140\"/> <rect x=\"52\" y=\"42\" width=\"16\" height=\"26\" rx=\"8\" fill=\"#ffc83d\"/> <path d=\"M45 62 a15 15 0 0 0 30 0\" fill=\"none\" stroke=\"#ffc83d\" stroke-width=\"4.5\" stroke-linecap=\"round\"/> <line x1=\"60\" y1=\"77\" x2=\"60\" y2=\"82\" stroke=\"#ffc83d\" stroke-width=\"4.5\" stroke-linecap=\"round\"/> <circle cx=\"28\" cy=\"100\" r=\"3\" fill=\"#fff\"/><circle cx=\"92\" cy=\"100\" r=\"3\" fill=\"#fff\"/></svg>", "<svg viewBox=\"0 0 120 120\"><rect x=\"6\" y=\"6\" width=\"108\" height=\"108\" rx=\"28\" fill=\"#191426\" stroke=\"#ff3d6e\" stroke-width=\"4\"/> <circle cx=\"60\" cy=\"46\" r=\"26\" fill=\"#ff3d6e\"/> <circle cx=\"60\" cy=\"46\" r=\"7\" fill=\"#191426\"/> <g fill=\"#191426\"><circle cx=\"60\" cy=\"30\" r=\"6\"/><circle cx=\"60\" cy=\"62\" r=\"6\"/><circle cx=\"44\" cy=\"46\" r=\"6\"/><circle cx=\"76\" cy=\"46\" r=\"6\"/></g> <path d=\"M52 72 h16 l-4 30 h-8 z\" fill=\"#ffc83d\"/> <rect x=\"50\" y=\"70\" width=\"20\" height=\"6\" rx=\"3\" fill=\"#fff\"/></svg>"];
+const LOGO_NO = 4; // 로고 번호 (1~5)
+const logoSvg = (size) => LOGOS[LOGO_NO - 1].replace('<svg ', `<svg width="${size}" height="${size}" style="vertical-align:middle;flex:none" `);
+try { const l = document.querySelector('link[rel=icon]'); l.href = 'data:image/svg+xml,' + encodeURIComponent(LOGOS[LOGO_NO - 1].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); } catch {}
+
 // ───────── 공통 유틸 ─────────
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -399,7 +404,12 @@ const Show = {
     const setCap = (spk, txt, kind) => {
       if (!txt) { cap.classList.add('hidden'); return; }
       cap.classList.remove('hidden'); cap.classList.toggle('dub', kind === 'dub'); cap.classList.toggle('blank', kind === 'blank');
-      capSpk.textContent = spk || ''; capSpk.style.display = spk ? '' : 'none'; capTxt.textContent = txt;
+      const who = spk && opt.cast && opt.cast[spk] ? (opt.castName ? opt.castName(opt.cast[spk]) : '') : '';
+      const col = spk && opt.cast && opt.cast[spk] && opt.castColor ? opt.castColor(opt.cast[spk]) : '';
+      capSpk.textContent = (spk || '') + (who ? ' · ' + who : ''); capSpk.style.display = spk ? '' : 'none';
+      capSpk.style.background = col || ''; capSpk.style.color = col ? '#111' : '';
+      capTxt.style.boxShadow = col && kind === 'dub' ? `0 0 0 2px ${col} inset` : ''; capTxt.style.color = col && kind === 'dub' ? col : '';
+      capTxt.textContent = txt;
     };
     const act = mode === 'act';
     const blankText = (bi) => {
@@ -434,6 +444,7 @@ const Show = {
         if (nb) { nextEl.classList.remove('hidden'); nextEl.textContent = `곧 ${Math.ceil(nb.start - t)}… ${nb.speaker ? nb.speaker + ': ' : ''}${nb.text || ''}`; } else nextEl.classList.add('hidden');
       }
       const bi = cur.blanks.findIndex(b => t >= b.start - (act ? 0.15 : 0) && t < b.end);
+      if (mode === 'orig' && opt.captions && bi >= 0 && cur.blanks[bi].text) { setCap(cur.blanks[bi].speaker, cur.blanks[bi].text, 'dub'); return -1; }
       if (mode === 'orig' || bi < 0) { setCap(null, null); return -1; }
       if (act) { setCap(cur.blanks[bi].speaker, blankText(bi), 'dub'); return bi; }
       setCap(cur.blanks[bi].speaker, blankText(bi), lines ? 'dub' : 'blank');
@@ -575,7 +586,7 @@ function home() {
   <div class="hero"><div class="col" style="max-width:520px;width:100%;gap:16px">
     <div class="col" style="align-items:center;text-align:center;gap:8px">
       <span class="onair">ON AIR</span>
-      <div class="logo">더빙<b>방</b></div>
+      <div class="col" style="align-items:center;gap:10px">${logoSvg(96)}<div class="logo">떠<b>방</b></div></div>
       <div class="dim">마이크 필요 없음 · 원본을 한 번 보고, 대사가 지워진 영상에 우리가 쓴 대사를 넣어 다시 보는 친구용 더빙 파티</div>
     </div>
     <div class="card col">
@@ -608,7 +619,7 @@ function buildRoom() {
   panelKey = ''; stageKey = ''; Show.player = null; Show.playerVid = null; stageMedia = {};
   app.innerHTML = `
   <div class="topbar">
-    <div class="logo" style="cursor:pointer" id="toHome">더빙<b>방</b></div>
+    <div class="logo row" style="cursor:pointer;gap:8px;flex-wrap:nowrap" id="toHome">${logoSvg(34)}<span>떠<b>방</b></span></div>
     <span class="code" id="rcode">${esc(roomCode)}</span>
     <button class="btn-sm" id="copyLink">🔗 초대 링크 복사</button>
     <div class="grow"></div>
@@ -690,7 +701,7 @@ function renderRoom() {
 async function setupStage() {
   const cur = S.current, st = $('#stage');
   const badge = $('.badge', st);
-  if (S.phase === 'show') { badge.classList.remove('hidden'); badge.textContent = isAct() ? `🎤 ${pName(S.entries[S.showIdx].author)} 차례 (${S.showIdx + 1}/${S.entries.length})` : `🎬 더빙 ${S.showIdx + 1} / ${S.entries.length}`; }
+  if (S.phase === 'show') { badge.classList.remove('hidden'); badge.textContent = isAct() ? `🎤 ${S.showIdx + 1}조 차례 (${S.showIdx + 1}/${S.entries.length})` : `🎬 더빙 ${S.showIdx + 1} / ${S.entries.length}`; }
   else if (S.phase === 'watch') { badge.classList.remove('hidden'); badge.textContent = '📺 원본 감상'; }
   else badge.classList.add('hidden');
   const k = S.round + ':' + cur.type + ':' + (cur.mediaId || cur.videoId || cur.title);
@@ -711,10 +722,22 @@ async function setupStage() {
 async function watchOriginal(auto) {
   if (!stageReady || !S || S.phase !== 'watch') return;
   if (!auto) unlockAudio();
-  await Show.play($('#stage'), S.current, null, { mode: 'orig', onEnd: () => { if (S && S.phase === 'watch') send({ t: 'watched' }); } });
+  const mt = myTeam();
+  await Show.play($('#stage'), S.current, null, castOpts({ mode: 'orig', captions: isAct(), onEnd: () => { if (S && S.phase === 'watch') send({ t: 'watched' }); } }, mt ? mt.cast : null));
 }
 
 const isAct = () => S && S.settings.mode === 'act';
+const castOpts = (o, cast) => Object.assign(o, { cast, castName: pid => pName(pid), castColor: pid => S.players[pid]?.color });
+const myTeam = () => (S.teams || []).find(t => Object.values(t.cast).includes(myPid));
+const castLine = cast => Object.entries(cast || {}).map(([r, pid]) => `<span class="pill" style="background:${S.players[pid]?.color || '#555'};color:#111"><b>${esc(r)}</b> ${esc(pName(pid))}</span>`).join(' ');
+function actScript(cur, cast) {
+  const mine = r => cast && cast[r] === myPid;
+  const nm = r => cast && cast[r] ? ' <span class="dim small">(' + esc(pName(cast[r])) + ')</span>' : '';
+  const rows = cur.type === 'scene'
+    ? cur.script.map(l => `<div class="ln ${mine(l.who) ? 'now' : ''}"><b>${esc(l.who)}</b>${nm(l.who)} ${l.blank !== undefined ? '(애드리브) ' + esc(cur.blanks[l.blank].hint) : esc(l.text)}</div>`)
+    : cur.blanks.filter(b => b.text).map(b => `<div class="ln ${mine(b.speaker) ? 'now' : ''}"><span class="dim small">${fmt(b.start - cur.start)}</span> <b>${esc(b.speaker || '')}</b>${nm(b.speaker)} ${esc(b.text)}</div>`);
+  return `<div class="script">${rows.join('')}</div>`;
+}
 async function playEntry(idx, countdown) {
   if (!S || !S.entries || !S.entries[idx]) return;
   if (!stageReady) return; // 준비되면 setupStage에서 재생
@@ -722,7 +745,7 @@ async function playEntry(idx, countdown) {
     Show.stop();
     const cd = $('#stage .countdown');
     if (countdown) { cd.classList.remove('hidden'); for (let i = countdown; i > 0; i--) { cd.textContent = i; await sleep(850); } cd.classList.add('hidden'); }
-    Show.play($('#stage'), S.current, null, { mode: 'act' });
+    Show.play($('#stage'), S.current, null, castOpts({ mode: 'act' }, S.entries[idx].cast));
     return;
   }
   Show.play($('#stage'), S.current, S.entries[idx].lines, { tts: S.settings.tts, bgm: stageMedia.bgm, mode: 'dub' });
@@ -776,6 +799,9 @@ function renderPanel() {
     <div class="card col">
       <div class="row"><b>라운드 ${S.round} / ${S.settings.rounds}</b><span class="pill">📺 원본 감상</span><span class="dim small grow">${esc(S.current.title)}</span></div>
       <div>먼저 <b>원본을 소리까지 한 번</b> 봐요. ${isAct() ? '다음엔 <b>소리 없이 원래 대사 자막만</b> 나와요. 말투·타이밍을 잘 기억해 두세요!' : '다음엔 대사가 비워진 버전이 나와요.'}</div>
+      ${isAct() && S.teams ? `<div class="col" style="gap:6px"><b>🎭 배역</b>${S.teams.map((t, i) => `<div class="row" style="gap:4px"><span class="dim small">${i + 1}조</span>${castLine(t.cast)}</div>`).join('')}</div>
+      ${myTeam() ? `<div>내 역할: <b style="color:var(--gold)">${esc(Object.entries(myTeam().cast).filter(([, p]) => p === myPid).map(([r]) => r).join(', '))}</b> — 노란 줄이 내 대사예요</div>` : ''}
+      ${actScript(S.current, myTeam() ? myTeam().cast : null)}` : ''}
       <div class="row"><button class="btn-hot" id="wplay">▶ 원본 재생 (소리 안 나오면 눌러요)</button><button class="btn-ghost" id="wdone">다 봤어요 ✓</button>
       ${H ? '<button class="btn-sm btn-ghost" id="wskip">⏭ 바로 작성으로 (방장)</button>' : ''}</div>
     </div>`;
@@ -826,16 +852,13 @@ function renderPanel() {
     return;
   }
   if (S.phase === 'show' && isAct()) {
-    const e = S.entries[S.showIdx]; const me = e.author === myPid;
+    const e = S.entries[S.showIdx]; const me = e.mine;
     const cur = S.current;
-    const scriptLines = cur.type === 'scene'
-      ? cur.script.map(l => `<div class="ln"><b>${esc(l.who)}</b>${l.blank !== undefined ? '(애드리브) ' + esc(cur.blanks[l.blank].hint) : esc(l.text)}</div>`)
-      : cur.blanks.map(b => `<div class="ln"><b>${fmt(b.start - cur.start)}</b>${b.speaker ? '<b>' + esc(b.speaker) + '</b>' : ''}${esc(b.text || '(애드리브)')}</div>`);
     P.innerHTML = `
     <div class="card col">
-      <div class="row"><span class="onair">ON AIR</span><b>${S.showIdx + 1} / ${S.entries.length}번째 · 지금 차례</b>${dotHtml(e.author)}<b style="font-size:20px">${esc(pName(e.author))}</b>${me ? '<span class="pill" style="background:var(--hot)">🎤 나!</span>' : ''}</div>
-      <div class="dim small">${me ? '보이스챗에서 자막에 맞춰 대사를 연기하세요! 준비되면 ▶ 시작 (3초 카운트다운 후 모두 화면에서 같이 재생돼요)' : '보이스챗으로 ' + esc(pName(e.author)) + ' 님 연기를 들어요 🍿'}</div>
-      <div class="script">${scriptLines.join('')}</div>
+      <div class="row"><span class="onair">ON AIR</span><b>${S.showIdx + 1} / ${S.entries.length}조 차례</b>${castLine(e.cast)}${me ? '<span class="pill" style="background:var(--hot)">🎤 우리 조!</span>' : ''}</div>
+      <div class="dim small">${me ? '보이스챗에서 자막에 맞춰 내 배역 대사를 연기하세요 (노란 줄이 내 대사). 준비되면 ▶ 시작 — 3초 카운트다운 후 모두 화면에서 같이 재생돼요' : '보이스챗으로 이 조의 연기를 감상하세요 🍿'}</div>
+      ${actScript(cur, e.cast)}
       <div class="row">
         ${(me || H) ? '<button class="btn-hot" id="pgo">▶ 연기 시작 (모두 같이 재생)</button>' : ''}
         <button class="btn-ghost" id="pme">👀 나만 미리보기</button>
@@ -867,11 +890,11 @@ function renderPanel() {
     const solo = S.entries.length === 1;
     P.innerHTML = `
     <div class="card col">
-      <div class="row"><span class="onair" style="background:var(--gold);color:#222">VOTE</span><b>${isAct() ? '베스트 연기에 투표!' : '베스트 더빙에 투표!'}</b><span class="dim small">${solo ? '' : '내 작품에는 투표 못 해요'} · 카드 ▶로 다시 보기</span></div>
+      <div class="row"><span class="onair" style="background:var(--gold);color:#222">VOTE</span><b>${isAct() ? '베스트 연기 조에 투표!' : '베스트 더빙에 투표!'}</b><span class="dim small">${solo ? '' : (isAct() ? '우리 조에는 투표 못 해요' : '내 작품에는 투표 못 해요')} · 카드 ▶로 다시 보기</span></div>
       <div class="grid2">${S.entries.map(e => `
         <div class="entry ${S.myVote === e.idx ? 'sel' : ''} ${e.mine && !solo ? 'mine' : ''}" data-v="${e.idx}">
-          <div class="row" style="margin-bottom:6px"><b>#${e.idx + 1}</b>${e.mine ? '<span class="pill">내 거</span>' : ''}<div class="grow"></div><button class="btn-sm" data-p="${e.idx}">▶</button></div>
-          <div class="lines">${e.lines ? e.lines.map(l => l ? `<div>${esc(l)}</div>` : '').join('') : `<div class="row">${dotHtml(e.author)} ${esc(pName(e.author))}의 연기</div>`}</div>
+          <div class="row" style="margin-bottom:6px"><b>${isAct() ? (e.idx + 1) + '조' : '#' + (e.idx + 1)}</b>${e.mine ? `<span class="pill">${isAct() ? '우리 조' : '내 거'}</span>` : ''}<div class="grow"></div><button class="btn-sm" data-p="${e.idx}">▶</button></div>
+          <div class="lines">${e.lines ? e.lines.map(l => l ? `<div>${esc(l)}</div>` : '').join('') : `<div class="row" style="gap:4px">${castLine(e.cast)}</div>`}</div>
           ${S.myVote === e.idx ? '<div class="small" style="color:var(--gold);margin-top:6px">✓ 내 투표</div>' : ''}
         </div>`).join('')}</div>
       <div class="row"><span class="dim small grow" id="vstat"></span>${H ? '<button class="btn-ghost btn-sm" id="endV">투표 마감 (방장)</button>' : ''}</div>
@@ -888,7 +911,7 @@ function renderPanel() {
   }
   if (S.phase === 'result') {
     const R = S.lastResult || { votes: [], gains: {} };
-    const rows = (S.entries || []).map(e => ({ ...e, v: R.votes[e.idx] || 0, g: R.gains[e.author] || 0 })).sort((a, b) => b.v - a.v);
+    const rows = (S.entries || []).map(e => ({ ...e, v: R.votes[e.idx] || 0, g: e.cast ? Math.max(0, ...Object.values(e.cast).map(p => R.gains[p] || 0)) : (R.gains[e.author] || 0) })).sort((a, b) => b.v - a.v);
     const last = S.round >= S.settings.rounds;
     P.innerHTML = `
     <div class="card col">
@@ -896,7 +919,7 @@ function renderPanel() {
       ${R.empty ? '<div class="dim">아무도 대사를 안 냈어요 😅</div>' : ''}
       <div class="col">${rows.map((e, i) => `
         <div class="entry" style="cursor:default;${i === 0 && e.v ? 'border-color:var(--gold)' : ''}">
-          <div class="row" style="margin-bottom:6px">${i === 0 && e.v ? '🏆' : ''}${dotHtml(e.author)}<b>${esc(pName(e.author))}</b><div class="grow"></div>
+          <div class="row" style="margin-bottom:6px">${i === 0 && e.v ? '🏆' : ''}${e.cast ? castLine(e.cast) : dotHtml(e.author) + '<b>' + esc(pName(e.author)) + '</b>'}<div class="grow"></div>
             <span class="pill">🗳 ${e.v}표</span><b style="color:var(--gold)">+${e.g}</b><button class="btn-sm" data-p="${e.idx}">▶</button></div>
           <div class="lines">${e.lines ? e.lines.map(l => l ? `<div>${esc(l)}</div>` : '').join('') : ''}</div>
         </div>`).join('')}</div>
@@ -947,7 +970,7 @@ const MEME_SEARCH = ['무야호', '무한상사 하기 싫어', '꼬리잡기 �
 function editorHome(tab = 'file') {
   Show.stop(); history.replaceState(null, '', location.pathname);
   app.innerHTML = `
-  <div class="topbar"><div class="logo" style="cursor:pointer" id="toHome">더빙<b>방</b></div><b>🎞 영상 클립 넣기</b></div>
+  <div class="topbar"><div class="logo row" style="cursor:pointer;gap:8px;flex-wrap:nowrap" id="toHome">${logoSvg(34)}<span>떠<b>방</b></span></div><b>🎞 영상 클립 넣기</b></div>
   <div class="layout">
     <div class="col">
       <div class="tabs"><button data-tab="file" class="${tab === 'file' ? 'on' : ''}">📁 영상 파일 (대사만 지우기 ⭐)</button><button data-tab="yt" class="${tab === 'yt' ? 'on' : ''}">▶ 유튜브 링크</button></div>
@@ -1134,7 +1157,7 @@ async function videoEditor({ file, title, clip }) {
   const C = clip ? JSON.parse(JSON.stringify(clip)) : { kind: 'video', title: title || '', start: 0, end: 0, blanks: [], mediaId: null, bgmId: null };
   let videoBlob = file || null, bgmBlob = null, bgmBuf = null, origBuf = null, bgmChanged = false;
   app.innerHTML = `
-  <div class="topbar"><div class="logo" style="cursor:pointer" id="toHome">더빙<b>방</b></div><button class="btn-sm" id="back">← 목록</button><b>✂️ 영상 클립 편집</b></div>
+  <div class="topbar"><div class="logo row" style="cursor:pointer;gap:8px;flex-wrap:nowrap" id="toHome">${logoSvg(34)}<span>떠<b>방</b></span></div><button class="btn-sm" id="back">← 목록</button><b>✂️ 영상 클립 편집</b></div>
   <div class="layout">
     <div class="col"><div class="card col">${stageHtml('estage')}<div id="be"></div></div></div>
     <div class="col">
@@ -1225,7 +1248,7 @@ async function ytEditor(clip) {
   Show.stop();
   const C = JSON.parse(JSON.stringify(clip));
   app.innerHTML = `
-  <div class="topbar"><div class="logo" style="cursor:pointer" id="toHome">더빙<b>방</b></div><button class="btn-sm" id="back">← 목록</button><b>✂️ 유튜브 클립 편집</b></div>
+  <div class="topbar"><div class="logo row" style="cursor:pointer;gap:8px;flex-wrap:nowrap" id="toHome">${logoSvg(34)}<span>떠<b>방</b></span></div><button class="btn-sm" id="back">← 목록</button><b>✂️ 유튜브 클립 편집</b></div>
   <div class="layout">
     <div class="col"><div class="card col">${stageHtml('estage')}<div id="be"></div></div></div>
     <div class="col"><div class="card col">
