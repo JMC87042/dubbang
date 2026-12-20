@@ -22,7 +22,7 @@ export default {
 
 // ───────────────────────── 클립 라이브러리 ─────────────────────────
 export class Library {
-  constructor(state) { this.storage = state.storage; }
+  constructor(state, env) { this.storage = state.storage; this.env = env; }
   async fetch(req) {
     const url = new URL(req.url);
     const p = url.pathname;
@@ -30,6 +30,17 @@ export class Library {
       const id = p.slice(8);
       if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return json({ ok: false, error: '링크 아님' });
       return json(await ytInfo(id));
+    }
+    if (p === '/api/transcribe' && req.method === 'POST') {
+      if (!this.env.AI) return json({ error: 'AI 없음' }, 400);
+      const buf = new Uint8Array(await req.arrayBuffer());
+      if (buf.length > 8 * 1024 * 1024) return json({ error: '너무 김' }, 400);
+      try {
+        let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        const out = await this.env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio: btoa(bin), language: 'ko' });
+        const segs = (out.segments || []).map(x => ({ start: +x.start, end: +x.end, text: String(x.text || '').trim() })).filter(x => x.text);
+        return json({ segments: segs, text: out.text || '' });
+      } catch (e) { return json({ error: String(e.message || e) }, 500); }
     }
     if (p === '/api/clips' && req.method === 'GET') {
       await this.ensureSeeded();
@@ -108,15 +119,18 @@ export class Library {
     return json({ error: 'not found' }, 404);
   }
   async ensureSeeded() {
-    if (await this.storage.get('seeded:v1')) return;
-    await this.storage.put('seeded:v1', true);
+    if (await this.storage.get('seeded:v2')) return;
+    await this.storage.put('seeded:v2', true);
+    // 예전 기본 클립(예능 짤·패러디 포함)은 지우고 새 명장면 세트로 교체
+    const old = await this.storage.list({ prefix: 'clip:seed' });
+    for (const k of old.keys()) await this.storage.delete(k);
+    let n = 0;
     for (const sd of SEEDS) {
-      const info = await ytInfo(sd[0]);
+      const info = await ytInfo(sd.id);
       if (info.ok === false && info.blocked) continue; // 퍼가기 금지·삭제된 영상은 빼기
       const c = seedClip(sd);
-      if (info.title) c.title = info.title.slice(0, 60);
-      c.id = 'seed' + sd[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10).padEnd(6, 'x');
-      c.updated = Date.now() - 1000;
+      c.id = 'seed' + String(n++).padStart(2, '0') + sd.id.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+      c.updated = Date.now() - n * 10;
       await this.storage.put('clip:' + c.id, c);
     }
   }
@@ -162,6 +176,7 @@ function validateClip(c) {
     start: +b.start, end: +b.end,
     speaker: String(b.speaker || '').slice(0, 20),
     hint: String(b.hint || '').slice(0, 80),
+    text: String(b.text || '').slice(0, 200),
     voice: ['man', 'woman', 'kid', 'old', 'robot'].includes(b.voice) ? b.voice : 'man'
   })).filter(b => b.end > b.start).sort((a, b) => a.start - b.start);
   if (!c.blanks.length) return '빈 대사 구간 시간이 이상해요';
@@ -178,7 +193,7 @@ export class Room {
     this.g = {
       hostId: null, phase: 'lobby',
       players: {}, // pid -> {name,color,score,online,joined}
-      settings: { rounds: 5, writeSec: 75, source: 'mix', tts: true },
+      settings: { rounds: 5, writeSec: 75, source: 'clip', tts: true, mode: 'act' },
       round: 0, current: null, answers: {}, order: [], showIdx: -1,
       votes: {}, deadline: 0, lastResult: null, chat: [], usedScenes: [], usedClips: []
     };
@@ -228,10 +243,11 @@ export class Room {
     v.watchedList = Object.keys(g.watched || {});
     v.myAnswer = g.answers[forPid] || null;
     if (['show', 'vote', 'result'].includes(g.phase)) {
+      const act = g.settings.mode === 'act';
       v.entries = g.order.map((pid, i) => ({
-        idx: i, lines: g.answers[pid],
+        idx: i, lines: act ? null : g.answers[pid],
         mine: pid === forPid,
-        author: g.phase === 'result' ? pid : null
+        author: (act || g.phase === 'result') ? pid : null
       }));
     }
     v.voted = Object.keys(g.votes);
@@ -284,7 +300,8 @@ export class Room {
           rounds: clamp(+s.rounds || 5, 1, 15),
           writeSec: clamp(+s.writeSec || 75, 20, 300),
           source: ['mix', 'scene', 'clip'].includes(s.source) ? s.source : 'mix',
-          tts: !!s.tts
+          tts: !!s.tts,
+          mode: s.mode === 'write' ? 'write' : 'act'
         };
         this.push();
         return;
@@ -315,7 +332,8 @@ export class Room {
           const pick = g.clipPool.filter(c => m.clipIds.includes(c.id));
           if (pick.length) g.clipPool = pick;
         }
-        if (g.settings.source === 'clip' && !(g.clipPool || []).length) {
+        const usable = (g.clipPool || []).filter(c => g.settings.mode !== 'act' || (c.blanks || []).some(b => b.text));
+        if (g.settings.source === 'clip' && !usable.length) {
           this.send(ws, { t: 'toast', text: '저장된 유튜브 클립이 없어요. 클립을 먼저 만들거나 상황극 카드로 해 주세요.' });
           return;
         }
@@ -343,7 +361,13 @@ export class Room {
           else { g.phase = 'vote'; g.votes = {}; }
         } else if (m.dir === 'prev') { g.showIdx = Math.max(0, g.showIdx - 1); }
         this.push();
-        if (g.phase === 'show') this.broadcast({ t: 'play', idx: g.showIdx });
+        if (g.phase === 'show' && g.settings.mode !== 'act') this.broadcast({ t: 'play', idx: g.showIdx });
+        return;
+      }
+      case 'perfStart': { // 연기 시작: 방장이나 지금 차례인 사람
+        if (g.phase !== 'show' || g.settings.mode !== 'act') return;
+        if (!isHost && g.order[g.showIdx] !== pid) return;
+        this.broadcast({ t: 'play', idx: g.showIdx, countdown: 3 });
         return;
       }
       case 'replay': {
@@ -366,7 +390,7 @@ export class Room {
         if (g.phase !== 'watch') return;
         g.watched[pid] = true; this.push(); this.checkAdvance(); return;
       }
-      case 'skipWatch': { if (isHost && g.phase === 'watch') await this.toWrite(); return; }
+      case 'skipWatch': { if (isHost && g.phase === 'watch') await this.afterWatch(); return; }
       case 'skipWrite': { if (isHost && g.phase === 'write') this.toShow(); return; }
       case 'next': {
         if (!isHost || g.phase !== 'result') return;
@@ -392,7 +416,8 @@ export class Room {
   async nextRound() {
     const g = this.g;
     g.round++;
-    const pool = g.clipPool || [];
+    let pool = g.clipPool || [];
+    if (g.settings.mode === 'act') pool = pool.filter(c => (c.blanks || []).some(b => b.text));
     const freshClips = pool.filter(c => !g.usedClips.includes(c.id));
     let useClip = false;
     if (g.settings.source === 'clip') useClip = true;
@@ -418,7 +443,21 @@ export class Room {
       this.push();
       return;
     }
-    await this.toWrite();
+    await this.afterWatch();
+  }
+
+  async afterWatch() {
+    if (this.g.settings.mode === 'act') return this.toPerform();
+    return this.toWrite();
+  }
+
+  toPerform() {
+    const g = this.g;
+    this.state.storage.deleteAlarm();
+    g.order = shuffle(this.online());
+    g.answers = {};
+    g.phase = 'show'; g.showIdx = 0;
+    this.push();
   }
 
   async toWrite() {
@@ -432,14 +471,14 @@ export class Room {
   async alarm() {
     const g = this.g;
     if (Date.now() < g.deadline - 50) return;
-    if (g.phase === 'watch') await this.toWrite();
+    if (g.phase === 'watch') await this.afterWatch();
     else if (g.phase === 'write') this.toShow();
   }
 
   checkAdvance() {
     const g = this.g; const on = this.online();
     if (g.phase === 'watch') {
-      if (on.length && on.every(id => g.watched[id])) this.toWrite();
+      if (on.length && on.every(id => g.watched[id])) this.afterWatch();
     } else if (g.phase === 'write') {
       if (on.length && on.every(id => g.answers[id])) this.toShow();
     } else if (g.phase === 'vote') {

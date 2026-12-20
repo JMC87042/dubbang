@@ -115,6 +115,9 @@ table.bl input,table.bl select{padding:6px 8px;font-size:13px}
 .chips a{display:inline-block;margin:3px;padding:5px 10px;border-radius:99px;background:var(--panel2);color:var(--text);text-decoration:none;font-size:13px}
 .chips a:hover{background:var(--line)}
 .loadmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000c;padding:10px 16px;border-radius:12px;font-weight:700;z-index:4}
+.nextline{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#000b;color:var(--gold);font-weight:800;padding:4px 12px;border-radius:99px;font-size:14px;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.countdown{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;font-weight:900;color:#fff;text-shadow:0 0 30px var(--hot);background:#0006;z-index:5}
+.script .ln.now{border:1px solid var(--gold)}
 </style>
 </head>
 <body>
@@ -341,6 +344,20 @@ async function encodeWav(buf, rate = 22050) {
   for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, chans[c][i])); data.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
   return new Blob([data], { type: 'audio/wav' });
 }
+// 원래 대사 받아쓰기 (서버의 Workers AI Whisper)
+async function transcribeBuf(buf, maxDur) {
+  try {
+    const oc = new OfflineAudioContext(1, Math.ceil(Math.min(buf.duration, maxDur) * 16000), 16000);
+    const s = oc.createBufferSource(); s.buffer = buf; s.connect(oc.destination); s.start();
+    const mono = await oc.startRendering();
+    const wav = await encodeWav(mono, 16000);
+    const r = await fetch('/api/transcribe', { method: 'POST', body: wav });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return (j.segments || []).filter(x => x.end > x.start && x.start < maxDur).slice(0, 10)
+      .map(x => ({ start: +x.start.toFixed(2), end: +Math.min(maxDur, x.end).toFixed(2), speaker: '', hint: '', voice: 'man', text: x.text.slice(0, 200) }));
+  } catch { return []; }
+}
 // 영상 파일 하나를 통째로 자동 처리 → 저장
 async function autoProcessAndSave(file, title, bgmFile, onStep) {
   onStep('소리 분석 중…', 0.05);
@@ -350,8 +367,9 @@ async function autoProcessAndSave(file, title, bgmFile, onStep) {
   let bgm = null, bgmBlob = null, note = '';
   if (bgmFile) { bgm = await decodeBlob(bgmFile); bgmBlob = bgmFile; }
   else { bgm = centerCancel(orig); if (bgm) { bgmBlob = await encodeWav(bgm); note = '간이 목소리 지우기'; } else note = '모노 영상 → 대사 구간만 음소거'; }
-  onStep('대사 구간 찾는 중…', 0.15);
-  let blanks = await detectSegments(orig, bgm, dur);
+  onStep('대사 받아쓰는 중…', 0.12);
+  let blanks = await transcribeBuf(orig, dur);
+  if (!blanks.length) { onStep('대사 구간 찾는 중…', 0.15); blanks = await detectSegments(orig, bgm, dur); }
   if (!blanks.length) blanks = [{ start: +(dur * 0.3).toFixed(2), end: +(dur * 0.3 + 3).toFixed(2), speaker: '', hint: '', voice: 'man' }];
   onStep('영상 올리는 중…', 0.2);
   const mediaId = await uploadMedia(file, p => onStep(`영상 올리는 중… ${Math.round(p * 100)}%`, 0.2 + p * 0.6));
@@ -383,20 +401,23 @@ const Show = {
       cap.classList.remove('hidden'); cap.classList.toggle('dub', kind === 'dub'); cap.classList.toggle('blank', kind === 'blank');
       capSpk.textContent = spk || ''; capSpk.style.display = spk ? '' : 'none'; capTxt.textContent = txt;
     };
+    const act = mode === 'act';
     const blankText = (bi) => {
       const b = cur.blanks[bi];
+      if (act) return b.text || '(애드리브!)';
       return lines ? (lines[bi] || '...') : `🎤 빈칸 ${bi + 1}${b.speaker ? ' (' + b.speaker + ')' : ''}${b.hint ? ': ' + b.hint : ''}`;
     };
     const tapToPlay = () => new Promise(res => { ov.classList.remove('hidden'); ov.onclick = () => { ov.classList.add('hidden'); unlockAudio(); res(); }; });
-    const done = () => { setCap(null, null); if (my === this.token) opt.onEnd && opt.onEnd(); };
+    const done = () => { setCap(null, null); const ne = $('.nextline', stageEl); ne && ne.classList.add('hidden'); if (my === this.token) opt.onEnd && opt.onEnd(); };
 
     if (cur.type === 'scene') {
       for (const l of cur.script) {
         if (my !== this.token) return;
         const isB = l.blank !== undefined;
-        const text = isB ? blankText(l.blank) : l.text;
-        setCap(l.who, text, isB ? (lines ? 'dub' : 'blank') : 'orig');
-        if (tts && (!isB || lines)) await TTS.speak(text, l.voice);
+        const text = isB ? (act ? '(애드리브) ' + (cur.blanks[l.blank].hint || '') : blankText(l.blank)) : l.text;
+        setCap(l.who, text, act ? 'dub' : isB ? (lines ? 'dub' : 'blank') : 'orig');
+        if (act) await sleep(Math.max(1800, text.length * 170));
+        else if (tts && (!isB || lines)) await TTS.speak(text, l.voice);
         else await sleep(Math.max(1600, text.length * 110));
         if (my !== this.token) return;
         await sleep(350);
@@ -406,9 +427,15 @@ const Show = {
 
     // 공통: 빈칸 구간 처리
     const spoken = new Set();
+    const nextEl = $('.nextline', stageEl);
     const tickBlank = (t) => {
-      const bi = cur.blanks.findIndex(b => t >= b.start && t < b.end);
+      if (act && nextEl) {
+        const nb = cur.blanks.find(b => b.start > t && b.start - t < 2.5);
+        if (nb) { nextEl.classList.remove('hidden'); nextEl.textContent = `곧 ${Math.ceil(nb.start - t)}… ${nb.speaker ? nb.speaker + ': ' : ''}${nb.text || ''}`; } else nextEl.classList.add('hidden');
+      }
+      const bi = cur.blanks.findIndex(b => t >= b.start - (act ? 0.15 : 0) && t < b.end);
       if (mode === 'orig' || bi < 0) { setCap(null, null); return -1; }
+      if (act) { setCap(cur.blanks[bi].speaker, blankText(bi), 'dub'); return bi; }
       setCap(cur.blanks[bi].speaker, blankText(bi), lines ? 'dub' : 'blank');
       if (lines && tts && !spoken.has(bi)) { spoken.add(bi); TTS.stop(); TTS.speak(lines[bi], cur.blanks[bi].voice); }
       return bi;
@@ -416,8 +443,8 @@ const Show = {
 
     if (cur.kind === 'video') {
       const v = $('video.vid', stageEl);
-      const bgm = mode === 'orig' ? null : opt.bgm;
-      v.muted = mode !== 'orig' && !!bgm;
+      const bgm = (mode === 'orig' || act) ? null : opt.bgm;
+      v.muted = act || (mode !== 'orig' && !!bgm);
       v.currentTime = cur.start || 0;
       try { await v.play(); } catch { await tapToPlay(); if (my !== this.token) return; try { await v.play(); } catch { v.muted = true; await v.play().catch(() => {}); } }
       let ctxT0 = 0, vidT0 = 0;
@@ -435,7 +462,7 @@ const Show = {
         if (v.paused) { this.stopAudio(); await new Promise(r => v.addEventListener('play', r, { once: true })); if (my !== this.token) return; startBgm(); continue; }
         if (bgm && Math.abs((vidT0 + AC().currentTime - ctxT0) - t) > 0.25) startBgm(); // 싱크 보정
         const bi = tickBlank(t);
-        if (!bgm && mode !== 'orig') v.muted = bi >= 0; // 배경음 파일이 없으면 대사 구간만 음소거
+        if (!bgm && mode !== 'orig' && !act) v.muted = bi >= 0; // 배경음 파일이 없으면 대사 구간만 음소거
       }
       if (my !== this.token) return;
       v.pause(); this.stopAudio();
@@ -461,7 +488,7 @@ const Show = {
       const bi = tickBlank(t);
       try {
         if (mode === 'orig') p.setVolume(100);
-        else if (cur.muteAll) p.setVolume(0);
+        else if (cur.muteAll || act) p.setVolume(0);
         else p.setVolume(bi >= 0 ? 0 : 100);
       } catch {}
     }
@@ -504,6 +531,7 @@ const stageHtml = id => `<div class="stage" id="${id}">
   <div class="badge hidden"></div>
   <div class="loadmsg hidden"></div>
   <div class="cap hidden"><div class="spk"></div><br><span class="txt"></span></div>
+  <div class="nextline hidden"></div><div class="countdown hidden"></div>
   <div class="tapplay hidden"><button class="btn-hot">▶ 탭해서 재생</button></div>
   <div class="emojis-fly"></div></div>`;
 
@@ -533,7 +561,7 @@ function onMsg(m) {
     renderRoom();
   } else if (m.t === 'chat') { chatLog.push(m.c); renderChat(); }
   else if (m.t === 'emoji') { flyEmoji(m.e); }
-  else if (m.t === 'play') { playEntry(m.idx); }
+  else if (m.t === 'play') { unlockAudio(); playEntry(m.idx, m.countdown); }
   else if (m.t === 'toast') { toast(m.text, 4000); }
   else if (m.t === 'kicked') { roomCode = null; toast('방에서 나가졌어요'); S = null; home(); }
 }
@@ -662,7 +690,7 @@ function renderRoom() {
 async function setupStage() {
   const cur = S.current, st = $('#stage');
   const badge = $('.badge', st);
-  if (S.phase === 'show') { badge.classList.remove('hidden'); badge.textContent = `🎬 더빙 ${S.showIdx + 1} / ${S.entries.length}`; }
+  if (S.phase === 'show') { badge.classList.remove('hidden'); badge.textContent = isAct() ? `🎤 ${pName(S.entries[S.showIdx].author)} 차례 (${S.showIdx + 1}/${S.entries.length})` : `🎬 더빙 ${S.showIdx + 1} / ${S.entries.length}`; }
   else if (S.phase === 'watch') { badge.classList.remove('hidden'); badge.textContent = '📺 원본 감상'; }
   else badge.classList.add('hidden');
   const k = S.round + ':' + cur.type + ':' + (cur.mediaId || cur.videoId || cur.title);
@@ -677,7 +705,7 @@ async function setupStage() {
   if (stageKey !== k) return;
   lm.classList.add('hidden'); stageReady = true;
   if (S.phase === 'watch') watchOriginal(true);
-  if (S.phase === 'show') playEntry(S.showIdx);
+  if (S.phase === 'show' && !isAct()) playEntry(S.showIdx);
 }
 
 async function watchOriginal(auto) {
@@ -686,9 +714,17 @@ async function watchOriginal(auto) {
   await Show.play($('#stage'), S.current, null, { mode: 'orig', onEnd: () => { if (S && S.phase === 'watch') send({ t: 'watched' }); } });
 }
 
-function playEntry(idx) {
+const isAct = () => S && S.settings.mode === 'act';
+async function playEntry(idx, countdown) {
   if (!S || !S.entries || !S.entries[idx]) return;
   if (!stageReady) return; // 준비되면 setupStage에서 재생
+  if (isAct()) {
+    Show.stop();
+    const cd = $('#stage .countdown');
+    if (countdown) { cd.classList.remove('hidden'); for (let i = countdown; i > 0; i--) { cd.textContent = i; await sleep(850); } cd.classList.add('hidden'); }
+    Show.play($('#stage'), S.current, null, { mode: 'act' });
+    return;
+  }
   Show.play($('#stage'), S.current, S.entries[idx].lines, { tts: S.settings.tts, bgm: stageMedia.bgm, mode: 'dub' });
 }
 
@@ -709,6 +745,9 @@ function renderPanel() {
       <div class="row"><span class="onair" style="background:#555">STANDBY</span><b>대기실</b><span class="dim small">${H ? '방장이 설정하고 시작해요' : '방장이 시작하길 기다리는 중…'}</span></div>
       <div class="dim small">친구에게 <b>🔗 초대 링크</b>를 보내거나 방 코드 <b>${esc(roomCode)}</b>를 알려주세요. 디스코드/카톡 보이스 켜고 하면 더 재밌어요.</div>
       <div class="grid2">
+        <div class="col" style="grid-column:1/-1"><label>게임 방식</label><select id="sMode" ${H ? '' : 'disabled'}>
+          <option value="act" ${st.mode !== 'write' ? 'selected' : ''}>🎤 원작 대사 연기 — 소리 끈 영상에 원래 대사 자막, 차례대로 보이스챗으로 연기 → 투표</option>
+          <option value="write" ${st.mode === 'write' ? 'selected' : ''}>✍️ 대사 바꾸기 — 각자 웃긴 대사를 써서 자막+AI 목소리로 상영 → 투표</option></select></div>
         <div class="col"><label>라운드 수</label><select id="sRounds" ${H ? '' : 'disabled'}>${[3, 5, 7, 10, 15].map(v => `<option ${v === st.rounds ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="col"><label>작성 시간</label><select id="sSec" ${H ? '' : 'disabled'}>${[45, 60, 75, 90, 120, 180].map(v => `<option value="${v}" ${v === st.writeSec ? 'selected' : ''}>${v}초</option>`).join('')}</select></div>
         <div class="col"><label>장면 종류</label><select id="sSrc" ${H ? '' : 'disabled'}>
@@ -721,8 +760,8 @@ function renderPanel() {
       ${H ? `<button class="btn-hot" id="startBtn" style="font-size:18px;padding:14px">🎬 게임 시작</button>` : ''}
     </div>`;
     if (H) {
-      const pushS = () => send({ t: 'settings', s: { rounds: +$('#sRounds').value, writeSec: +$('#sSec').value, source: $('#sSrc').value, tts: $('#sTts').value === '1' } });
-      ['#sRounds', '#sSec', '#sSrc', '#sTts'].forEach(s => $(s).onchange = pushS);
+      const pushS = () => send({ t: 'settings', s: { mode: $('#sMode').value, rounds: +$('#sRounds').value, writeSec: +$('#sSec').value, source: $('#sSrc').value, tts: $('#sTts').value === '1' } });
+      ['#sMode', '#sRounds', '#sSec', '#sSrc', '#sTts'].forEach(s => $(s).onchange = pushS);
       $('#startBtn').onclick = () => {
         unlockAudio();
         const ids = [...document.querySelectorAll('#clipPick input:checked')].map(i => i.value);
@@ -736,7 +775,7 @@ function renderPanel() {
     P.innerHTML = `
     <div class="card col">
       <div class="row"><b>라운드 ${S.round} / ${S.settings.rounds}</b><span class="pill">📺 원본 감상</span><span class="dim small grow">${esc(S.current.title)}</span></div>
-      <div>먼저 <b>원본을 소리까지 한 번</b> 봐요. 다음엔 대사만 지워진 버전이 나와요. 잘 기억해 두세요!</div>
+      <div>먼저 <b>원본을 소리까지 한 번</b> 봐요. ${isAct() ? '다음엔 <b>소리 없이 원래 대사 자막만</b> 나와요. 말투·타이밍을 잘 기억해 두세요!' : '다음엔 대사가 비워진 버전이 나와요.'}</div>
       <div class="row"><button class="btn-hot" id="wplay">▶ 원본 재생 (소리 안 나오면 눌러요)</button><button class="btn-ghost" id="wdone">다 봤어요 ✓</button>
       ${H ? '<button class="btn-sm btn-ghost" id="wskip">⏭ 바로 작성으로 (방장)</button>' : ''}</div>
     </div>`;
@@ -786,6 +825,28 @@ function renderPanel() {
     tick(); timerIv = setInterval(tick, 250);
     return;
   }
+  if (S.phase === 'show' && isAct()) {
+    const e = S.entries[S.showIdx]; const me = e.author === myPid;
+    const cur = S.current;
+    const scriptLines = cur.type === 'scene'
+      ? cur.script.map(l => `<div class="ln"><b>${esc(l.who)}</b>${l.blank !== undefined ? '(애드리브) ' + esc(cur.blanks[l.blank].hint) : esc(l.text)}</div>`)
+      : cur.blanks.map(b => `<div class="ln"><b>${fmt(b.start - cur.start)}</b>${b.speaker ? '<b>' + esc(b.speaker) + '</b>' : ''}${esc(b.text || '(애드리브)')}</div>`);
+    P.innerHTML = `
+    <div class="card col">
+      <div class="row"><span class="onair">ON AIR</span><b>${S.showIdx + 1} / ${S.entries.length}번째 · 지금 차례</b>${dotHtml(e.author)}<b style="font-size:20px">${esc(pName(e.author))}</b>${me ? '<span class="pill" style="background:var(--hot)">🎤 나!</span>' : ''}</div>
+      <div class="dim small">${me ? '보이스챗에서 자막에 맞춰 대사를 연기하세요! 준비되면 ▶ 시작 (3초 카운트다운 후 모두 화면에서 같이 재생돼요)' : '보이스챗으로 ' + esc(pName(e.author)) + ' 님 연기를 들어요 🍿'}</div>
+      <div class="script">${scriptLines.join('')}</div>
+      <div class="row">
+        ${(me || H) ? '<button class="btn-hot" id="pgo">▶ 연기 시작 (모두 같이 재생)</button>' : ''}
+        <button class="btn-ghost" id="pme">👀 나만 미리보기</button>
+        ${H ? `<div class="grow"></div><button class="btn-ghost" id="prevE" ${S.showIdx ? '' : 'disabled'}>◀ 이전</button><button class="btn-hot" id="nextE">${S.showIdx < S.entries.length - 1 ? '다음 사람 ▶' : '🗳 투표하러 가기'}</button>` : ''}
+      </div>
+    </div>`;
+    if ($('#pgo')) $('#pgo').onclick = () => { unlockAudio(); send({ t: 'perfStart' }); };
+    $('#pme').onclick = () => { unlockAudio(); playEntry(S.showIdx, 0); };
+    if (H) { $('#nextE').onclick = () => send({ t: 'show', dir: 'next' }); $('#prevE').onclick = () => send({ t: 'show', dir: 'prev' }); }
+    return;
+  }
   if (S.phase === 'show') {
     const e = S.entries[S.showIdx];
     P.innerHTML = `
@@ -806,11 +867,11 @@ function renderPanel() {
     const solo = S.entries.length === 1;
     P.innerHTML = `
     <div class="card col">
-      <div class="row"><span class="onair" style="background:var(--gold);color:#222">VOTE</span><b>베스트 더빙에 투표!</b><span class="dim small">${solo ? '' : '내 작품에는 투표 못 해요'} · 카드 ▶로 다시 보기</span></div>
+      <div class="row"><span class="onair" style="background:var(--gold);color:#222">VOTE</span><b>${isAct() ? '베스트 연기에 투표!' : '베스트 더빙에 투표!'}</b><span class="dim small">${solo ? '' : '내 작품에는 투표 못 해요'} · 카드 ▶로 다시 보기</span></div>
       <div class="grid2">${S.entries.map(e => `
         <div class="entry ${S.myVote === e.idx ? 'sel' : ''} ${e.mine && !solo ? 'mine' : ''}" data-v="${e.idx}">
           <div class="row" style="margin-bottom:6px"><b>#${e.idx + 1}</b>${e.mine ? '<span class="pill">내 거</span>' : ''}<div class="grow"></div><button class="btn-sm" data-p="${e.idx}">▶</button></div>
-          <div class="lines">${e.lines.map(l => l ? `<div>${esc(l)}</div>` : '').join('')}</div>
+          <div class="lines">${e.lines ? e.lines.map(l => l ? `<div>${esc(l)}</div>` : '').join('') : `<div class="row">${dotHtml(e.author)} ${esc(pName(e.author))}의 연기</div>`}</div>
           ${S.myVote === e.idx ? '<div class="small" style="color:var(--gold);margin-top:6px">✓ 내 투표</div>' : ''}
         </div>`).join('')}</div>
       <div class="row"><span class="dim small grow" id="vstat"></span>${H ? '<button class="btn-ghost btn-sm" id="endV">투표 마감 (방장)</button>' : ''}</div>
@@ -837,7 +898,7 @@ function renderPanel() {
         <div class="entry" style="cursor:default;${i === 0 && e.v ? 'border-color:var(--gold)' : ''}">
           <div class="row" style="margin-bottom:6px">${i === 0 && e.v ? '🏆' : ''}${dotHtml(e.author)}<b>${esc(pName(e.author))}</b><div class="grow"></div>
             <span class="pill">🗳 ${e.v}표</span><b style="color:var(--gold)">+${e.g}</b><button class="btn-sm" data-p="${e.idx}">▶</button></div>
-          <div class="lines">${e.lines.map(l => l ? `<div>${esc(l)}</div>` : '').join('')}</div>
+          <div class="lines">${e.lines ? e.lines.map(l => l ? `<div>${esc(l)}</div>` : '').join('') : ''}</div>
         </div>`).join('')}</div>
       <div class="dim small">표당 100점 · 단독 1위 +50 · 만장일치 +100</div>
       ${H ? `<button class="btn-hot" id="nextR">${last ? '🏆 최종 결과 보기' : '다음 라운드 ▶'}</button>` : '<div class="dim small">방장이 다음으로 넘길 거예요</div>'}
@@ -1024,6 +1085,7 @@ function blankEditor(root, C, A, opts) {
     $('#blist', root).innerHTML = C.blanks.length ? `<table class="bl">${C.blanks.map((b, i) => `
       <tr><td><b>${i + 1}</b></td><td><input type="number" step="0.1" data-k="start" data-i="${i}" value="${(+b.start).toFixed(1)}"></td><td><input type="number" step="0.1" data-k="end" data-i="${i}" value="${(+b.end).toFixed(1)}"></td><td><button class="btn-sm" data-go="${i}">▶</button></td><td><button class="btn-sm" data-del="${i}">✕</button></td></tr>
       <tr><td></td><td><input data-k="speaker" data-i="${i}" placeholder="화자 (선택)" value="${esc(b.speaker)}"></td><td><select data-k="voice" data-i="${i}">${Object.entries(VOICE_LABEL).map(([k, v]) => `<option value="${k}" ${b.voice === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td colspan="2"></td></tr>
+      <tr><td></td><td colspan="4"><input data-k="text" data-i="${i}" placeholder="원래 대사 (연기 모드 자막)" value="${esc(b.text || '')}"></td></tr>
       <tr><td></td><td colspan="4"><input data-k="hint" data-i="${i}" placeholder="힌트 (선택)" value="${esc(b.hint)}"></td></tr>
       <tr><td colspan="5"><hr style="border:0;border-top:1px solid var(--line);margin:4px 0"></td></tr>`).join('')}</table>` : '<div class="dim small">아직 없어요.</div>';
     drawTL();
@@ -1083,6 +1145,7 @@ async function videoEditor({ file, title, clip }) {
         <button id="auto">🪄 자동 대사 지우기 (간이)</button>
         <label>또는 UVR 등으로 뽑은 배경음 파일 넣기</label><input type="file" id="bgmFile" accept="audio/*,video/*">
         <button id="detect">🔍 대사 구간 자동 찾기</button>
+        <button id="stt">📝 원래 대사 받아쓰기 (AI)</button>
         <div class="row"><button id="pOrig" class="grow">▶ 원본</button><button id="pDub" class="grow">▶ 대사 지운 버전</button></div>
         <button class="btn-hot" id="save">💾 저장</button>
         <div class="dim small" id="saveState"></div>
@@ -1132,6 +1195,12 @@ async function videoEditor({ file, title, clip }) {
       else { C.blanks = segs; ed.redraw(); toast(`대사 구간 ${segs.length}개를 찾았어요`); }
     } catch { toast('분석 실패'); }
     $('#detect').disabled = false; $('#detect').textContent = '🔍 대사 구간 자동 찾기';
+  };
+  $('#stt').onclick = async () => {
+    $('#stt').disabled = true; $('#stt').textContent = '받아쓰는 중…';
+    const segs = await transcribeBuf(await getOrig(), D());
+    if (segs.length) { C.blanks = segs; ed.redraw(); toast(`대사 ${segs.length}줄을 받아썼어요`); } else toast('받아쓰기 실패 (배포된 서버에서만 돼요)');
+    $('#stt').disabled = false; $('#stt').textContent = '📝 원래 대사 받아쓰기 (AI)';
   };
   $('#pOrig').onclick = () => { unlockAudio(); Show.play(st, C, null, { mode: 'orig' }); };
   $('#pDub').onclick = () => { unlockAudio(); if (!C.blanks.length) return toast('대사 구간이 없어요'); Show.play(st, C, null, { mode: 'dub', bgm: bgmBuf, tts: false }); };

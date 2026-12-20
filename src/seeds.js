@@ -1,31 +1,43 @@
-// 기본으로 넣어두는 유튜브 밈 클립 (밈 자막 모드: 소리 끄고 자막으로 더빙)
-// [영상ID, 시작초, 제목]
+// 기본 클립: 옛날 유명 영화·드라마·광고·애니 원본 장면 (흉내·패러디 영상 제외)
+// 유튜브 자동자막으로 대사 시점을 찾고, 자막 문구는 명대사 위주로 정리
+// lines: [시작초, 끝초, 화자, 원래 대사]
 export const SEEDS = [
-  ['yj4c5zkp3Yo', 0, '무야호 (원본)'],
-  ['b2Nbtogl7NI', 0, '무한도전 무야호 원본'],
-  ['UXYvdwKv8eo', 0, '[무한도전] 액션이 어떻게 되는지 아세요?'],
-  ['QGTlOnUabvA', 0, '박명수 전설의 아유 하기싫어'],
-  ['sRqhiGst568', 0, '[무한도전] 무한상사 종무식'],
-  ['ZqVespdTudI', 20, '무한상사 레전드 드립'],
-  ['YFuUJc6PaF0', 0, '무한상사 호프집 장면'],
-  ['oXg7OLYb5Ig', 0, '[1박2일] 강호동 레전드 짤 원본'],
-  ['6Lu5QMfSzjs', 0, '주성치 영화 레전드 짤 원본'],
-  ['xvin2LtaUpk', 0, '김숙 쿨한 한마디 레전드'],
-  ['BgjHEkhf7Co', 0, '진지한데 웃긴 데프콘'],
-  ['1MNOO2xe8cw', 0, '자는 중입니다만 (일본 예능)'],
-  ['atOuotkLrlo', 0, '커피프린스 레전드 명장면'],
-  ['9-jhXBfOEEA', 0, '아침드라마 명장면 모음'],
-  ['2HdnF0qgXzQ', 0, 'K-드라마 명장면 패러디'],
-  ['Zl1TlAsZm8Q', 60, 'TV 레전드 웃긴장면 모음'],
-  ['katZLFHWbGo', 30, '한국 드라마/영화 밈 모음']
+  { id: 'WVMILGfcM8E', cat: '영화', title: '친구 — 니가 가라 하와이', start: 110, end: 134,
+    lines: [[121, 129, '준석', '하와이로 가라. 거리가 좀 있지만, 되겠나?'], [129, 134, '동수', '니가 가라, 하와이.']] },
+  { id: 'zASuuYQFht4', cat: '영화', title: '베테랑 — 어이가 없네', start: 70, end: 97,
+    lines: [[72, 81, '조태오', '맷돌 손잡이 알아요? 맷돌 손잡이를 어이라 그래요.'], [81, 89, '조태오', '손잡이가 빠졌네? 이런 상황을 어이가 없다 그래요.'], [89, 96, '조태오', '지금 내 기분이 그래. 어이가 없네?']] },
+  { id: 'f69r1CD4jvI', cat: '영화', title: '범죄와의 전쟁 — 살아있네', start: 18, end: 46,
+    lines: [[28, 36, '형배', '살아있네!']] },
+  { id: 'fqDiWRCgL70', cat: '영화', title: '달콤한 인생 — 모욕감을 줬어', start: 92, end: 120,
+    lines: [[94, 103, '선우', '저한테 왜 그랬어요?'], [104, 108, '선우', '말해 봐요. 저한테 왜 그랬어요?'], [108, 112, '강 사장', '넌 나에게 모욕감을 줬어.'], [112, 119, '선우', '그런 거 말고, 진짜 이유를 말해 봐요.']] },
+  { id: 'OKr3Ay1tPHo', cat: '영화', title: '내부자들 — 모히또에서 몰디브 한 잔', start: 4, end: 29,
+    lines: [[15, 22, '안상구', '모히또 가서 몰디브나 한 잔 할라니까.']] },
+  { id: 'fQUB-cfz1_k', cat: '영화', title: '극한직업 — 갈비인가 통닭인가', start: 16, end: 43,
+    lines: [[27, 32, '고반장', '지금까지 이런 맛은 없었다.'], [32, 37, '고반장', '이것은 갈비인가, 통닭인가.']] },
+  { id: 'J4P1TIlwckg', cat: '드라마', title: '파리의 연인 — 애기야 가자', start: 0, end: 13,
+    lines: [[1, 4, '한기주', '애기야, 가자.'], [4, 8, '태영', '저... 저요?'], [8, 12, '한기주', '애기야, 가자.']] },
+  { id: 'rmGl0tir9gs', cat: '드라마', title: '지붕뚫고 하이킥 — 빵꾸똥꾸', start: 0, end: 20,
+    lines: [[0, 4, '', '너 지금 나한테 언니라 그랬어?'], [4, 7, '', '왜, 언니 맞잖아.'], [7, 16, '', '맨날 나한테 빵꾸똥꾸라고 했죠?'], [16, 20, '', '나랑 친구 하자!']] },
+  { id: 'vBd9k5ZNwvc', cat: '광고', title: '롯데리아 크랩버거 — 니들이 게맛을 알아?', start: 0, end: 21,
+    lines: [[11, 13.5, '', '이야, 대박이다!'], [13.5, 16, '신구', '니들이 게 맛을 알어?'], [16, 21, '내레이션', '게 속살로 만든 크랩버거, 롯데리아.']] },
+  { id: 'lrsecl_qJmE', cat: '광고', title: 'BC카드 — 부자 되세요', start: 0, end: 22,
+    lines: [[3, 20, '김정은', '여러분~ 부자 되세요!']] }
+  ,
+  { id: 'mSV2IZLg9DE', cat: '영화', title: '올드보이 — 누구냐 넌', start: 6, end: 30,
+    lines: [[16, 22, '오대수', '누구냐, 넌.'], [27, 30, '이우진', '스스로 알아내야지. 그게 게임인데.']] },
+  { id: 'imrUFiYeh50', cat: '영화', title: '해바라기 — 다 가져가야만 속이 후련했냐', start: 8, end: 30,
+    lines: [[22, 28, '오태식', '꼭 그렇게... 다 가져가야만 속이 후련했냐!']] },
+  { id: 'n3fOof8xXR8', cat: '드라마', title: '상속자들 — 나 너 좋아하냐', start: 100, end: 124,
+    lines: [[104, 116, '김탄', '차은상한테 궁금한 게 생겼대.'], [117, 121, '김탄', '혹시... 나 너 좋아하냐?']] },
+  { id: 'Qq2b5dpggIc', cat: '애니', title: '원피스 — 해적왕이 될 거야', start: 0, end: 21,
+    lines: [[1, 6, '루피', '난 해적왕이 될 거야!'], [7, 11, '코비', '농담이죠?'], [11, 16, '루피', '아니.'], [16, 21, '코비', '그럼 루피 씨, 당신도 해적이었어요?']] }
 ];
-export function seedClip([videoId, start, title]) {
-  const len = 30, cnt = 3, seg = len / cnt;
+
+export function seedClip(sd) {
   return {
-    kind: 'youtube', videoId, title, start, end: start + len, muteAll: true, seed: true,
-    blanks: Array.from({ length: cnt }, (_, i) => ({
-      start: +(start + i * seg + 0.6).toFixed(1), end: +(start + (i + 1) * seg - 0.6).toFixed(1),
-      speaker: '', hint: i === 0 ? '첫 대사' : i === cnt - 1 ? '마지막 한마디' : '', voice: ['man', 'woman', 'kid'][i]
+    kind: 'youtube', videoId: sd.id, title: `[${sd.cat}] ${sd.title}`, start: sd.start, end: sd.end, muteAll: true, seed: true,
+    blanks: sd.lines.map(([s, e, who, text], i) => ({
+      start: s, end: e, speaker: who, text, hint: '', voice: ['man', 'woman', 'kid', 'old'][i % 4]
     }))
   };
 }

@@ -17,3 +17,6 @@ class_name = "Library"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Library"]
+
+[ai]
+binding = "AI"
