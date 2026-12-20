@@ -405,7 +405,7 @@ const Show = {
       if (!txt) { cap.classList.add('hidden'); return; }
       cap.classList.remove('hidden'); cap.classList.toggle('dub', kind === 'dub'); cap.classList.toggle('blank', kind === 'blank');
       const who = spk && opt.cast && opt.cast[spk] ? (opt.castName ? opt.castName(opt.cast[spk]) : '') : '';
-      const col = spk && opt.cast && opt.cast[spk] && opt.castColor ? opt.castColor(opt.cast[spk]) : '';
+      const col = spk && opt.roleColor ? opt.roleColor(spk) : (spk && opt.cast && opt.cast[spk] && opt.castColor ? opt.castColor(opt.cast[spk]) : '');
       capSpk.textContent = (spk || '') + (who ? ' · ' + who : ''); capSpk.style.display = spk ? '' : 'none';
       capSpk.style.background = col || ''; capSpk.style.color = col ? '#111' : '';
       capTxt.style.boxShadow = col && kind === 'dub' ? `0 0 0 2px ${col} inset` : ''; capTxt.style.color = col && kind === 'dub' ? col : '';
@@ -441,7 +441,7 @@ const Show = {
     const tickBlank = (t) => {
       if (act && nextEl) {
         const nb = cur.blanks.find(b => b.start > t && b.start - t < 2.5);
-        if (nb) { nextEl.classList.remove('hidden'); nextEl.textContent = `곧 ${Math.ceil(nb.start - t)}… ${nb.speaker ? nb.speaker + ': ' : ''}${nb.text || ''}`; } else nextEl.classList.add('hidden');
+        if (nb) { nextEl.classList.remove('hidden'); nextEl.style.color = opt.roleColor && nb.speaker ? opt.roleColor(nb.speaker) : ''; nextEl.textContent = `곧 ${Math.ceil(nb.start - t)}… ${nb.speaker ? nb.speaker + ': ' : ''}${nb.text || ''}`; } else nextEl.classList.add('hidden');
       }
       const bi = cur.blanks.findIndex(b => t >= b.start - (act ? 0.15 : 0) && t < b.end);
       if (mode === 'orig' && opt.captions && bi >= 0 && cur.blanks[bi].text) { setCap(cur.blanks[bi].speaker, cur.blanks[bi].text, 'dub'); return -1; }
@@ -723,19 +723,27 @@ async function watchOriginal(auto) {
   if (!stageReady || !S || S.phase !== 'watch') return;
   if (!auto) unlockAudio();
   const mt = myTeam();
-  await Show.play($('#stage'), S.current, null, castOpts({ mode: 'orig', captions: isAct(), onEnd: () => { if (S && S.phase === 'watch') send({ t: 'watched' }); } }, mt ? mt.cast : null));
+  await Show.play($('#stage'), S.current, null, castOpts({ mode: 'orig', captions: true, onEnd: () => { if (S && S.phase === 'watch') send({ t: 'watched' }); } }, mt ? mt.cast : null));
 }
 
 const isAct = () => S && S.settings.mode === 'act';
-const castOpts = (o, cast) => Object.assign(o, { cast, castName: pid => pName(pid), castColor: pid => S.players[pid]?.color });
+// 배역별 색 (대사 자막·대본·배역표 공통)
+const ROLE_COLORS = ['#ff5d8f', '#4cc9f0', '#ffc83d', '#3ddc97', '#b388ff', '#ff7a45'];
+const roleList = cur => {
+  if (!cur) return [];
+  const names = cur.type === 'scene' ? cur.script.map(l => l.who) : (cur.blanks || []).map(b => b.speaker || '');
+  return [...new Set(names.filter(Boolean))];
+};
+const roleColor = r => { const i = roleList(S && S.current).indexOf(r); return i < 0 ? '#ddd' : (r === '내레이션' ? '#cfcfcf' : ROLE_COLORS[i % ROLE_COLORS.length]); };
+const castOpts = (o, cast) => Object.assign(o, { cast, castName: pid => pName(pid), castColor: pid => S.players[pid]?.color, roleColor });
 const myTeam = () => (S.teams || []).find(t => Object.values(t.cast).includes(myPid));
-const castLine = cast => Object.entries(cast || {}).map(([r, pid]) => `<span class="pill" style="background:${S.players[pid]?.color || '#555'};color:#111"><b>${esc(r)}</b> ${esc(pName(pid))}</span>`).join(' ');
+const castLine = cast => Object.entries(cast || {}).map(([r, pid]) => `<span class="pill" style="background:${roleColor(r)};color:#111"><b>${esc(r)}</b> ${esc(pName(pid))}</span>`).join(' ');
 function actScript(cur, cast) {
   const mine = r => cast && cast[r] === myPid;
   const nm = r => cast && cast[r] ? ' <span class="dim small">(' + esc(pName(cast[r])) + ')</span>' : '';
   const rows = cur.type === 'scene'
-    ? cur.script.map(l => `<div class="ln ${mine(l.who) ? 'now' : ''}"><b>${esc(l.who)}</b>${nm(l.who)} ${l.blank !== undefined ? '(애드리브) ' + esc(cur.blanks[l.blank].hint) : esc(l.text)}</div>`)
-    : cur.blanks.filter(b => b.text).map(b => `<div class="ln ${mine(b.speaker) ? 'now' : ''}"><span class="dim small">${fmt(b.start - cur.start)}</span> <b>${esc(b.speaker || '')}</b>${nm(b.speaker)} ${esc(b.text)}</div>`);
+    ? cur.script.map(l => `<div class="ln ${mine(l.who) ? 'now' : ''}" style="border-left:4px solid ${roleColor(l.who)}"><b style="color:${roleColor(l.who)}">${esc(l.who)}</b>${nm(l.who)} <span style="color:${roleColor(l.who)}">${l.blank !== undefined ? '(애드리브) ' + esc(cur.blanks[l.blank].hint) : esc(l.text)}</span></div>`)
+    : cur.blanks.filter(b => b.text).map(b => `<div class="ln ${mine(b.speaker) ? 'now' : ''}" style="border-left:4px solid ${roleColor(b.speaker)}"><span class="dim small">${fmt(b.start - cur.start)}</span> <b style="color:${roleColor(b.speaker)}">${esc(b.speaker || '')}</b>${nm(b.speaker)} <span style="color:${roleColor(b.speaker)}">${esc(b.text)}</span></div>`);
   return `<div class="script">${rows.join('')}</div>`;
 }
 async function playEntry(idx, countdown) {
