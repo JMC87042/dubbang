@@ -438,12 +438,20 @@ const Show = {
     // 공통: 빈칸 구간 처리
     const spoken = new Set();
     const nextEl = $('.nextline', stageEl);
+    const off = +cur.offset || 0;
+    // 자막 표시 구간: 시작~다음 대사 직전까지 (최소 2.5초, 최대 7초) — 너무 빨리 사라지지 않게
+    const win = cur.blanks.map((b, i) => {
+      const s = b.start + off; const nx = cur.blanks[i + 1] ? cur.blanks[i + 1].start + off : Infinity;
+      const minEnd = s + Math.max(2.5, (b.text || '').length * 0.18);
+      return { s, e: Math.min(Math.max(b.end + off, minEnd), Math.max(nx - 0.05, s + 1.2), s + 7) };
+    });
     const tickBlank = (t) => {
       if (act && nextEl) {
-        const nb = cur.blanks.find(b => b.start > t && b.start - t < 2.5);
-        if (nb) { nextEl.classList.remove('hidden'); nextEl.style.color = opt.roleColor && nb.speaker ? opt.roleColor(nb.speaker) : ''; nextEl.textContent = `곧 ${Math.ceil(nb.start - t)}… ${nb.speaker ? nb.speaker + ': ' : ''}${nb.text || ''}`; } else nextEl.classList.add('hidden');
+        const ni = cur.blanks.findIndex((b, i) => win[i].s > t && win[i].s - t < 3);
+        const nb = cur.blanks[ni];
+        if (nb) { nextEl.classList.remove('hidden'); nextEl.style.color = opt.roleColor && nb.speaker ? opt.roleColor(nb.speaker) : ''; nextEl.textContent = `곧 ${Math.ceil(win[ni].s - t)}… ${nb.speaker ? nb.speaker + ': ' : ''}${nb.text || ''}`; } else nextEl.classList.add('hidden');
       }
-      const bi = cur.blanks.findIndex(b => t >= b.start - (act ? 0.15 : 0) && t < b.end);
+      const bi = cur.blanks.findIndex((b, i) => t >= win[i].s && t < win[i].e);
       if (mode === 'orig' && opt.captions && bi >= 0 && cur.blanks[bi].text) { setCap(cur.blanks[bi].speaker, cur.blanks[bi].text, 'dub'); return -1; }
       if (mode === 'orig' || bi < 0) { setCap(null, null); return -1; }
       if (act) { setCap(cur.blanks[bi].speaker, blankText(bi), 'dub'); return bi; }
@@ -488,14 +496,13 @@ const Show = {
       const st = p.getPlayerState?.();
       if (st !== 1 && st !== 3) { await tapToPlay(); try { p.unMute(); p.playVideo(); } catch {} }
     }, 1800);
-    let last = -1, still = 0;
+    const wallLimit = Date.now() + ((cur.end - cur.start) + 25) * 1000; // 안전장치 (버퍼링 여유 포함)
     while (my === this.token) {
       await sleep(60);
       let t; try { t = p.getCurrentTime(); } catch { break; }
       if (t >= cur.end) break;
       if (p.getPlayerState?.() === 0) break; // 영상 끝
-      if (Math.abs(t - last) < 0.001 && p.getPlayerState?.() === 1) { if (++still > 60) break; } else still = 0;
-      last = t;
+      if (Date.now() > wallLimit) break;
       const bi = tickBlank(t);
       try {
         if (mode === 'orig') p.setVolume(100);
@@ -693,7 +700,7 @@ function renderRoom() {
   const showStage = ['watch', 'write', 'show', 'vote', 'result'].includes(S.phase) && S.current;
   $('#stageWrap').classList.toggle('hidden', !showStage);
   if (showStage) setupStage(); else Show.stop();
-  const key = [S.phase, S.round, S.showIdx, S.myAnswer ? 1 : 0, S.myVote, isHost(), S.phase === 'lobby' ? JSON.stringify(S.settings) : ''].join('|');
+  const key = [S.phase, S.round, S.showIdx, S.myAnswer ? 1 : 0, S.myVote, isHost(), S.current && S.current.offset, S.phase === 'lobby' ? JSON.stringify(S.settings) : ''].join('|');
   if (key !== panelKey) { panelKey = key; renderPanel(); }
   else updatePanel();
 }
@@ -759,6 +766,15 @@ async function playEntry(idx, countdown) {
   Show.play($('#stage'), S.current, S.entries[idx].lines, { tts: S.settings.tts, bgm: stageMedia.bgm, mode: 'dub' });
 }
 
+// 방장용 자막 타이밍 조절 (클립에 저장돼서 다음 판에도 적용)
+function syncCtl() {
+  if (!isHost() || !S.current || S.current.type !== 'clip') return '';
+  const o = +S.current.offset || 0;
+  return `<div class="row small" style="gap:6px"><span class="dim">자막 타이밍 (방장)</span>
+    <button class="btn-sm" onclick="send({t:'offset',d:-0.5})">◀ 0.5초 빠르게</button>
+    <b style="font-variant-numeric:tabular-nums">${o > 0 ? '+' : ''}${o.toFixed(1)}초</b>
+    <button class="btn-sm" onclick="send({t:'offset',d:0.5})">0.5초 늦게 ▶</button></div>`;
+}
 function curHtmlScript(cur) {
   if (cur.type !== 'scene') return '';
   return `<div class="script">${cur.script.map(l => l.blank !== undefined
@@ -810,6 +826,7 @@ function renderPanel() {
       ${isAct() && S.teams ? `<div class="col" style="gap:6px"><b>🎭 배역</b>${S.teams.map((t, i) => `<div class="row" style="gap:4px"><span class="dim small">${i + 1}조</span>${castLine(t.cast)}</div>`).join('')}</div>
       ${myTeam() ? `<div>내 역할: <b style="color:var(--gold)">${esc(Object.entries(myTeam().cast).filter(([, p]) => p === myPid).map(([r]) => r).join(', '))}</b> — 노란 줄이 내 대사예요</div>` : ''}
       ${actScript(S.current, myTeam() ? myTeam().cast : null)}` : ''}
+      ${syncCtl()}
       <div class="row"><button class="btn-hot" id="wplay">▶ 원본 재생 (소리 안 나오면 눌러요)</button><button class="btn-ghost" id="wdone">다 봤어요 ✓</button>
       ${H ? '<button class="btn-sm btn-ghost" id="wskip">⏭ 바로 작성으로 (방장)</button>' : ''}</div>
     </div>`;
@@ -867,6 +884,7 @@ function renderPanel() {
       <div class="row"><span class="onair">ON AIR</span><b>${S.showIdx + 1} / ${S.entries.length}조 차례</b>${castLine(e.cast)}${me ? '<span class="pill" style="background:var(--hot)">🎤 우리 조!</span>' : ''}</div>
       <div class="dim small">${me ? '보이스챗에서 자막에 맞춰 내 배역 대사를 연기하세요 (노란 줄이 내 대사). 준비되면 ▶ 시작 — 3초 카운트다운 후 모두 화면에서 같이 재생돼요' : '보이스챗으로 이 조의 연기를 감상하세요 🍿'}</div>
       ${actScript(cur, e.cast)}
+      ${syncCtl()}
       <div class="row">
         ${(me || H) ? '<button class="btn-hot" id="pgo">▶ 연기 시작 (모두 같이 재생)</button>' : ''}
         <button class="btn-ghost" id="pme">👀 나만 미리보기</button>

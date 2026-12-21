@@ -58,6 +58,15 @@ export class Library {
       await this.storage.put('clip:' + c.id, c);
       return json(c);
     }
+    const om = p.match(/^\/api\/clips\/([a-z0-9]+)\/offset$/);
+    if (om && req.method === 'POST') {
+      const c = await this.storage.get('clip:' + om[1]);
+      if (!c) return json({ error: 'not found' }, 404);
+      let o = 0; try { o = +(await req.json()).offset || 0; } catch {}
+      c.offset = Math.max(-10, Math.min(10, o)); c.updated = c.updated || Date.now();
+      await this.storage.put('clip:' + om[1], c);
+      return json({ ok: true, offset: c.offset });
+    }
     const m = p.match(/^\/api\/clips\/([a-z0-9]+)$/);
     if (m && req.method === 'DELETE') {
       const c = await this.storage.get('clip:' + m[1]);
@@ -119,8 +128,8 @@ export class Library {
     return json({ error: 'not found' }, 404);
   }
   async ensureSeeded() {
-    if (await this.storage.get('seeded:v3')) return;
-    await this.storage.put('seeded:v3', true);
+    if (await this.storage.get('seeded:v4')) return;
+    await this.storage.put('seeded:v4', true);
     // 기존 클립은 전부 지우고 2인 이상 대화 장면 세트로 싹 교체
     const old = await this.storage.list({ prefix: 'clip:' });
     for (const k of old.keys()) await this.storage.delete(k);
@@ -167,7 +176,7 @@ function validateClip(c) {
     c.muteAll = !!c.muteAll;
   }
   c.title = String(c.title || '제목 없음').slice(0, 60);
-  c.start = +c.start || 0; c.end = +c.end || 0;
+  c.start = +c.start || 0; c.end = +c.end || 0; c.offset = Math.max(-10, Math.min(10, +c.offset || 0));
   if (!(c.end > c.start)) return '클립 끝 시간이 시작보다 커야 해요';
   if (c.end - c.start > 180) return '클립은 3분 이하로';
   if (!Array.isArray(c.blanks) || !c.blanks.length) return '빈 대사 구간을 1개 이상 만들어 주세요';
@@ -389,6 +398,14 @@ export class Room {
         return;
       }
       case 'endVote': { if (isHost && g.phase === 'vote') this.finishVote(); return; }
+      case 'offset': { // 방장: 자막 타이밍 조절 → 클립에 저장
+        if (!isHost || !g.current || g.current.type !== 'clip') return;
+        const o = Math.max(-10, Math.min(10, Math.round(((+g.current.offset || 0) + (+m.d || 0)) * 10) / 10));
+        g.current.offset = o;
+        this.push();
+        if (g.current.id) { try { await this.env.LIB.get(this.env.LIB.idFromName('library')).fetch('https://lib/api/clips/' + g.current.id + '/offset', { method: 'POST', body: JSON.stringify({ offset: o }) }); } catch {} }
+        return;
+      }
       case 'watched': {
         if (g.phase !== 'watch') return;
         g.watched[pid] = true; this.push(); this.checkAdvance(); return;
